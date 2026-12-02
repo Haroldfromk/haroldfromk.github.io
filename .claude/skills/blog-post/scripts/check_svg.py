@@ -21,6 +21,10 @@ from pathlib import Path
 
 REQUIRED_FONT = "noto sans cjk kr"
 ALLOWED_COLORS = {"#71717a", "#0d9488", "rgba(13,148,136,0.08)", "none"}
+LIGHT_NAMES = {"white", "whitesmoke", "snow", "ivory", "ghostwhite", "floralwhite", "linen", "azure", "mintcream",
+               "aliceblue", "seashell", "honeydew", "lavenderblush", "oldlace", "beige", "lightgray", "lightgrey", "gainsboro"}
+LIGHT_LUMINANCE = 0.8  # 이보다 밝으면 흰색 계열로 본다
+LIGHT_ALPHA_MAX = 0.3  # 이보다 진하게 칠하면 다크 테마에서 튄다
 FONT_SIZE_MIN = 11.5
 FONT_SIZE_MAX = 17
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⭐⭕]")  # lint_post.py 와 같은 범위
@@ -199,6 +203,42 @@ def check_css_var(report, source):
             report.error(index, "css-var", "CSS 변수 var( 를 쓰지 않는다. 색 값을 직접 적는다")
 
 
+def light_color(value):
+    """밝은 색이면 (r, g, b, a) 를, 아니거나 읽을 수 없으면 None."""
+    value = re.sub(r"\s+", "", value).lower()
+    if value in LIGHT_NAMES:
+        return (255, 255, 255, 1.0)
+    match = re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})", value)
+    if match:
+        digits = match.group(1)
+        if len(digits) == 3:
+            digits = "".join(char * 2 for char in digits)
+        rgba = (int(digits[0:2], 16), int(digits[2:4], 16), int(digits[4:6], 16), 1.0)
+    else:
+        match = re.fullmatch(r"rgba?\(([\d.]+),([\d.]+),([\d.]+)(?:,([\d.]+))?\)", value)
+        if not match:
+            return None
+        rgba = (float(match.group(1)), float(match.group(2)), float(match.group(3)), float(match.group(4) or 1))
+    luminance = (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255
+    return rgba if luminance >= LIGHT_LUMINANCE else None
+
+
+def check_light_fill(report, root):
+    """흰색처럼 밝은 채우기는 다크 테마에서 그 부분만 하얗게 튄다."""
+    for node in walk(root):
+        if node.tag == "style" or not is_drawn(node):
+            continue
+        value = node.props.get("fill")
+        if value is None:
+            continue
+        rgba = light_color(value)
+        if rgba is None:
+            continue
+        alpha = rgba[3] * number(node.props.get("fill-opacity"), 1) * number(node.props.get("opacity"), 1)
+        if alpha > LIGHT_ALPHA_MAX:
+            report.error(node.line, "light-fill", f"<{node.tag}> 의 fill {value} 는 다크 테마에서 하얗게 튄다. 회색 상자는 none, 청록 상자는 rgba(13,148,136,0.08), 속이 찬 점은 #71717A 로 채운다")
+
+
 def check_colors(report, root):
     for node in walk(root):
         if node.tag == "style":
@@ -209,6 +249,8 @@ def check_colors(report, root):
                 continue
             normalized = re.sub(r"\s+", "", value).lower()
             if normalized.startswith("url("):  # 화살표 marker 참조 같은 것
+                continue
+            if name == "fill" and light_color(normalized):  # check_light_fill 이 ERROR 로 알린다
                 continue
             if normalized not in ALLOWED_COLORS:
                 report.warn(node.line, "color", f"{name} 색 {value} 는 정해진 두 색(#71717A, #0D9488)이 아니다")
@@ -315,6 +357,7 @@ def check(path, make_png):
     check_text(report, root)
     check_background(report, root, view_box)
     check_css_var(report, source)
+    check_light_fill(report, root)
     check_colors(report, root)
     check_overlap(report, root)
 
