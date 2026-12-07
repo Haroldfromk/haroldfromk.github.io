@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연결 순서 시뮬레이터</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #141a22; --panel2: #1c2530; --border: #2a3542;
+    --muted: #8a95a3; --text: #c7d0da; --cyan: #3fe6c4; --amber: #ffb84d; --red: #ff6b6b; --blue: #6ea8ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 14px 14px;
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  .opts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12.5px; }
+  .opts label { display: flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--border);
+                border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .opts input { accent-color: var(--cyan); }
+  .opts .bad { color: var(--amber); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .side { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; min-height: 150px; }
+  .side h2 { margin: 0 0 6px; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
+  .side h2 b { color: var(--text); }
+  .tag { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--amber); }
+  .kv { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+  .kv b { color: var(--text); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; min-height: 24px; }
+  .chip { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 3px 7px; border-radius: 6px;
+          border: 1px solid var(--border); background: var(--panel2); }
+  .chip.new { border-color: var(--cyan); color: var(--cyan); }
+  .chip.sent { border-color: var(--blue); color: var(--blue); }
+  .chip.lost { border-color: var(--red); color: var(--red); text-decoration: line-through; }
+  .empty { font-size: 11.5px; color: var(--muted); }
+  .lane { margin: 10px 0; background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; min-height: 54px; }
+  .dir { font-size: 12px; font-weight: 700; margin-bottom: 3px; }
+  .dir.up { color: var(--blue); } .dir.down { color: var(--cyan); } .dir.in { color: var(--muted); } .dir.warn { color: var(--red); }
+  .msg { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; word-break: break-all; }
+  .logs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .log { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .log h3 { margin: 0; padding: 6px 10px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--border); font-weight: 600; }
+  .log pre { margin: 0; padding: 6px 10px; height: 132px; overflow-y: auto; font-family: ui-monospace, Menlo, monospace;
+             font-size: 10.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; color: #7d8896; }
+  .log pre .last { color: var(--text); }
+  .log pre .err { color: var(--red); }
+  .note { margin: 10px 0; font-size: 13.5px; line-height: 1.6; min-height: 44px; }
+  .note b { color: var(--cyan); }
+  .note .bad { color: var(--red); font-weight: 700; }
+  .nav { display: flex; flex-wrap: wrap; gap: 8px; }
+  .nav button { font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--text); background: var(--panel2);
+                border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  .nav button.primary { color: var(--bg); background: var(--cyan); border-color: var(--cyan); }
+  .nav button.danger { color: var(--red); border-color: rgba(255,107,107,0.5); }
+  .nav button:disabled { opacity: 0.35; cursor: default; }
+  @media (max-width: 640px) {
+    .grid, .logs { grid-template-columns: 1fr; }
+    .log pre { height: 100px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="opts">
+    <label><input type="checkbox" id="optOrder" checked> 구독 먼저, 그다음 status 읽기</label>
+    <label><input type="checkbox" id="optStore" checked> 저장한 뒤에 ack</label>
+    <label><input type="checkbox" id="optDedupe" checked> 중복 거르기 (장부)</label>
+  </div>
+
+  <div class="grid">
+    <div class="side">
+      <h2><span><b>아이폰 앱</b></span><span class="tag" id="phase">idle</span></h2>
+      <div class="kv" id="appKv"></div>
+      <div class="kv" style="margin-top:6px">저장된 기록</div>
+      <div class="chips" id="records"></div>
+    </div>
+    <div class="side">
+      <h2><span><b>기기</b></span><span class="tag" id="devState">광고 중</span></h2>
+      <div class="kv" id="devKv"></div>
+      <div class="kv" style="margin-top:6px">큐 (ack 받기 전까지 남는다)</div>
+      <div class="chips" id="queue"></div>
+    </div>
+  </div>
+
+  <div class="lane"><div class="dir in" id="dir">대기</div><div class="msg" id="msg">아래에서 "약 체크"로 기록을 쌓고 "연결"을 눌러 보세요.</div></div>
+
+  <div class="logs">
+    <div class="log"><h3>iOS 로그</h3><pre id="iosLog"></pre></div>
+    <div class="log"><h3>기기 시리얼</h3><pre id="devLog"></pre></div>
+  </div>
+
+  <div class="note" id="note"></div>
+
+  <div class="nav">
+    <button id="btnDose">약 체크 (기기)</button>
+    <button id="btnConnect" class="primary">연결</button>
+    <button id="btnStep" class="primary">다음 단계</button>
+    <button id="btnRun">끝까지</button>
+    <button id="btnDrop" class="danger">여기서 끊기</button>
+    <button id="btnWipe">기기 저장소 지우기</button>
+    <button id="btnReset">처음부터</button>
+  </div>
+</div>
+<script>
+// 실제 앱의 SyncSession과 기기 펌웨어 동작을 줄여 옮긴 모형이다.
+// 바이트 배치는 docs/protocol.md v8을 따르고, 값은 전부 시험용이다.
+const $ = (id) => document.getElementById(id);
+const hex = (arr) => arr.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+const le = (v, n) => Array.from({ length: n }, (_, i) => (v >>> (8 * i)) & 0xff);
+const V = 0x08;
+const BASE_TIME = 0x6b0f5fbc;
+
+let S, gen = null, ms = 0;
+
+function fresh() {
+  ms = 0;
+  S = {
+    dev: { queue: [], nextId: 15, generation: 0x7a3c91e5, boot: 6, uptime: 900, bonded: false, statusRead: false, connected: false },
+    app: { phase: "idle", ledgerGen: null, last: 0, records: [], buffer: [], lost: [] },
+  };
+  gen = null;
+  $("iosLog").innerHTML = ""; $("devLog").innerHTML = "";
+  lane("in", "대기", "아래에서 \"약 체크\"로 기록을 쌓고 \"연결\"을 눌러 보세요.");
+  note("기기에 기록 <b>3개</b>를 쌓아 두었습니다. \"연결\"을 누르고 \"다음 단계\"로 한 줄씩 따라가 보세요.");
+  addDose(); addDose(); addDose();
+  render();
+}
+
+function opts() {
+  return { order: $("optOrder").checked, storeFirst: $("optStore").checked, dedupe: $("optDedupe").checked };
+}
+
+function addDose() {
+  const e = { id: S.dev.nextId++, slot: 1 + (S.dev.queue.length % 2), time: BASE_TIME + S.dev.nextId * 37 };
+  S.dev.queue.push(e);
+  devLog(`STORE add id=${e.id} type=01 value=${e.slot} left=${S.dev.queue.length}`);
+  return e;
+}
+
+function eventBytes(e) { return [V, ...le(e.id, 4), 0x01, 0x00, S.dev.boot, ...le(e.time, 4), e.slot]; }
+function statusBytes() {
+  return [V, 0x01, 0x57, 0x00, 0x01, 0x00, ...le(S.dev.generation, 4), S.dev.boot, ...le(S.dev.uptime, 4), ...le(S.dev.queue.length, 2), 0x00];
+}
+function stamp() { ms += 40 + Math.floor(Math.random() * 30); return `[${String(2000 + ms).padStart(7, " ")}]`; }
+function push(el, line, cls) {
+  [...el.children].forEach((c) => c.classList.remove("last"));
+  const s = document.createElement("span");
+  s.className = "last" + (cls ? " " + cls : "");
+  s.textContent = line + "\n";
+  el.appendChild(s);
+  el.scrollTop = el.scrollHeight;
+}
+function iosLog(t, cls) { push($("iosLog"), `[${String(259000 + ms).padStart(8, " ")}] ` + t, cls); }
+function devLog(t, cls) { push($("devLog"), stamp() + " " + t, cls); }
+function lane(kind, d, m) { const el = $("dir"); el.className = "dir " + kind; el.textContent = d; $("msg").textContent = m; }
+function note(html) { $("note").innerHTML = html; }
+
+// 연결 한 번의 흐름. yield 한 번이 화면의 "한 단계"다.
+function* session() {
+  const o = opts();
+  const d = S.dev, a = S.app;
+  d.connected = true; d.statusRead = false;
+  a.buffer = [];
+  devLog(`CONN up interval=30.00ms mtu=23 bonded=${d.bonded ? 1 : 0}`);
+  iosLog("CONN up");
+  lane("in", "연결됨", "didConnect → 서비스와 characteristic 찾기");
+  note("연결됐습니다. 앱은 서비스를 찾고 characteristic 다섯 개를 손에 쥡니다.");
+  a.phase = "connected"; yield;
+
+  if (!o.order) {
+    // 12-02의 처음 순서: 구독이 켜지면 기기가 큐를 바로 보낸다
+    if (d.bonded) {
+      devLog("SUB events on   (아이폰이 본딩에 기억한 구독을 되살림)");
+      lane("down", "기기 → 앱  notify (구독이 되살아남)", d.queue.map((e) => hex(eventBytes(e))).join(" | ") || "(보낼 것 없음)");
+      for (const e of d.queue) devLog(`TX events id=${e.id} len=13 hex=${hex(eventBytes(e))}`);
+      if (d.queue.length) iosLog("(아무것도 안 찍힘: 앱이 구독을 켜기 전이라 iOS가 넘기지 않았다)", "err");
+      note(d.queue.length
+        ? "<span class=bad>앱이 서비스도 찾기 전에</span> iOS가 지난 구독을 되살렸고, 기기는 그것을 보고 큐를 다 보냈습니다. 앱은 아직 구독을 켜지 않아서 <b>iOS가 이 notify를 앱에 넘기지 않습니다</b>."
+        : "되살린 구독으로 기기가 보내려 했지만 큐가 비어 있어 티가 나지 않습니다. 처음엔 이래서 못 찾았습니다.");
+      a.phase = "readingStatus"; yield;
+    }
+    iosLog(`RX status len=18 hex=${hex(statusBytes())}`);
+    lane("up", "앱 → 기기  read status", hex(statusBytes()));
+    observeStatus();
+    note(`status를 먼저 읽었습니다. 남은 이벤트 <b>${d.queue.length}개</b>.`);
+    a.phase = "readingStatus"; yield;
+    iosLog("SUB status on"); iosLog("SUB events on");
+    if (!d.bonded) {
+      devLog("SUB events on");
+      d.bonded = true;
+      a.phase = "collecting";
+      lane("down", "기기 → 앱  notify", "구독이 켜졌으니 큐를 처음부터 보낸다");
+      note("첫 연결에서는 앱이 구독을 켤 때 기기가 보내므로 <b>잘 받습니다</b>. 문제는 두 번째 연결부터입니다.");
+      yield;
+      yield* receiveAll(o);
+    } else {
+      lane("in", "앱  3초 기다림", "아무것도 안 온다");
+      note(d.queue.length
+        ? "앱이 구독을 켰지만 iOS 입장에서는 <b>이미 켜진 구독</b>이라 기기에 새 신호가 가지 않습니다. 기기는 다시 보내지 않고, 앱은 3초 뒤 \"쌓인 게 없다\"고 보고 time으로 넘어갑니다. <span class=bad>기록이 안 올라옵니다</span> (기기 큐에는 남아 있음)."
+        : "보낼 것이 없어 문제가 보이지 않습니다.");
+      a.phase = "collecting"; yield;
+    }
+  } else {
+    iosLog("SUB status on"); iosLog("SUB events on");
+    if (d.bonded) devLog("SUB events on   (되살린 구독. 하지만 status가 읽히기 전이라 보내지 않는다)");
+    else devLog("SUB events on");
+    d.bonded = true;
+    lane("up", "앱 → 기기  setNotifyValue(true) × 2", "status, events 구독. 둘 다 isNotifying이 될 때까지 기다린다");
+    note("구독부터 켭니다. 기기는 구독이 켜져도 <b>status가 읽히기 전에는 보내지 않습니다</b>.");
+    a.phase = "subscribing"; yield;
+
+    a.phase = "readingStatus";
+    d.statusRead = true;
+    devLog("CONN status read, events may send");
+    iosLog(`RX status len=18 hex=${hex(statusBytes())}`);
+    lane("down", "기기 → 앱  status 읽기 응답 (18바이트)", hex(statusBytes()));
+    const reset = observeStatus();
+    note(`status를 읽었습니다. 남은 이벤트 <b>${d.queue.length}개</b>, 세대 <b>${d.generation.toString(16).toUpperCase()}</b>.` +
+      (reset ? " 세대가 달라서 장부의 id를 <b>0으로</b> 돌렸습니다." : "") +
+      " 기기는 이 읽기를 \"앱이 받을 준비가 됐다\"는 신호로 씁니다.");
+    yield;
+    yield* receiveAll(o);
+  }
+  yield* writeConfig();
+  a.phase = "live";
+  lane("in", "연결 유지", "새로 약을 체크하면 바로 notify → 모으기 → 저장 → ack");
+  note("동기화가 끝났습니다. 끊지 않고 붙어 있습니다. 지금 \"약 체크\"를 누르면 같은 길(모으기, 저장, ack)을 바로 탑니다.");
+  yield;
+}
+
+function observeStatus() {
+  const a = S.app, d = S.dev;
+  if (a.ledgerGen !== d.generation) {
+    const had = a.ledgerGen !== null;
+    a.ledgerGen = d.generation; a.last = 0;
+    return had;
+  }
+  return false;
+}
+
+function* receiveAll(o) {
+  const d = S.dev, a = S.app;
+  while (true) {
+    const pending = d.queue.filter((e) => !a.buffer.includes(e));
+    if (!pending.length && !a.buffer.length) {
+      lane("in", "앱  3초 조용", "쌓인 것이 없다 → time 쓰기로");
+      note("3초 동안 아무것도 안 왔습니다. 받을 것이 없으니 시각 쓰기로 갑니다.");
+      a.phase = "collecting"; yield;
+      return;
+    }
+    a.phase = "collecting";
+    for (const e of pending) {
+      devLog(`TX events id=${e.id} len=13 hex=${hex(eventBytes(e))}`);
+      iosLog(`RX events id=${e.id} len=13 hex=${hex(eventBytes(e))}`);
+      a.buffer.push(e);
+      lane("down", `기기 → 앱  events notify id=${e.id}`, hex(eventBytes(e)));
+      note(`이벤트 id=${e.id}를 받아 <b>메모리에만</b> 모아 둡니다. 올 때마다 0.3초 타이머를 다시 겁니다.`);
+      yield;
+    }
+    lane("in", "앱  0.3초 조용 → 묶음 닫기", `모은 것: ${a.buffer.map((e) => e.id).join(", ")}`);
+    note("마지막 이벤트 뒤 0.3초 동안 조용해서 묶음을 닫습니다.");
+    yield;
+    yield* storeAndAck(o, true);
+    if (!d.queue.length) return;
+  }
+}
+
+function* storeAndAck(o, drain) {
+  const d = S.dev, a = S.app;
+  const batch = a.buffer;
+  const maxId = Math.max(...batch.map((e) => e.id));
+  const fresh = batch.filter((e) => !o.dedupe || e.id > a.last);
+  const doStore = function* () {
+    a.phase = "storing";
+    if (!fresh.length) {
+      iosLog(`STORE skip (전부 이미 반영, lastApplied=${a.last})`);
+      lane("in", "앱  저장 없음", "모두 장부보다 작거나 같은 id → 중복");
+      note(`받은 것이 전부 장부(lastApplied=${a.last}) 이하라 <b>저장 없이 ack만 다시</b> 보냅니다.`);
+      yield; return;
+    }
+    for (const e of fresh) {
+      const dup = o.dedupe && a.records.some((r) => r.gen === d.generation && r.id === e.id);
+      if (!dup) { a.records.push({ gen: d.generation, id: e.id, slot: e.slot, isNew: true }); iosLog(`STORE add id=${e.id} type=1 slot=${e.slot}`); }
+    }
+    if (o.dedupe) a.last = Math.max(a.last, maxId);
+    iosLog(`STORE saved n=${fresh.length} lastApplied=${a.last}`);
+    lane("in", "앱  SwiftData 저장 + 장부", `id ${fresh.map((e) => e.id).join(", ")} 저장, lastApplied=${a.last}`);
+    note(o.dedupe
+      ? `기록과 장부(lastApplied=<b>${a.last}</b>)를 한 번에 저장했습니다.`
+      : "기록을 저장했습니다. <span class=bad>장부가 없어서</span> 같은 이벤트가 다시 오면 또 쌓입니다.");
+    yield;
+  };
+  const doAck = function* () {
+    a.phase = "acking";
+    const ack = [V, ...le(maxId, 4)];
+    iosLog(`TX ack len=5 hex=${hex(ack)}`);
+    lane("up", `앱 → 기기  ack id=${maxId}`, hex(ack));
+    note(`ack ${maxId}를 씁니다. 누적이라 ${maxId} 이하를 전부 지우라는 뜻입니다.`);
+    yield;
+    const before = d.queue.length;
+    d.queue = d.queue.filter((e) => e.id > maxId);
+    devLog(`RX ack len=5 hex=${hex(ack)} result=00 id=${maxId}`);
+    devLog(`STORE ack id=${maxId} removed=${before - d.queue.length} left=${d.queue.length}`);
+    if (drain) {
+      devLog(`TX status queued=${d.queue.length}`);
+      iosLog(`RX status len=18 hex=${hex(statusBytes())}`);
+    }
+    lane("down", "기기  큐에서 지움" + (drain ? " → status notify" : ""), `left=${d.queue.length}`);
+    note(`기기가 ${maxId} 이하를 지웠습니다. 남은 것 <b>${d.queue.length}개</b>.` + (drain && d.queue.length ? " 0이 아니니 다시 받습니다." : ""));
+    a.phase = "waitingQueue";
+    yield;
+  };
+  if (o.storeFirst) { yield* doStore(); yield* doAck(); }
+  else {
+    yield* doAck();
+    a.phase = "acked, 저장 전";
+    note($("note").innerHTML + " <span class=bad>그런데 앱은 아직 저장하지 않았습니다.</span> 지금 \"여기서 끊기\"를 누르면?");
+    yield;
+    yield* doStore();
+  }
+  a.buffer = [];
+}
+
+function* writeConfig() {
+  const a = S.app, d = S.dev;
+  const writes = [
+    ["time", [V, 0x80, 0x5f, 0x0f, 0x6b, 0x1c, 0x02], "writingTime"],
+    ["schedule", [V, 1, 1, 9, 0, 9, 0xeb, 0xb9, 0x84, 0xed, 0x83, 0x80, 0xeb, 0xaf, 0xbc], "writingSchedule(1)"],
+    ["schedule", [V, 2, 1, 21, 0, 0], "writingSchedule(2)"],
+    ["schedule", [V, 3, 0, 0, 0, 0], "writingSchedule(3)"],
+    ["schedule", [V, 4, 0, 0, 0, 0], "writingSchedule(4)"],
+  ];
+  for (const [name, bytes, ph] of writes) {
+    a.phase = ph;
+    iosLog(`TX ${name} len=${bytes.length} hex=${hex(bytes)}`);
+    devLog(`RX ${name} len=${bytes.length} hex=${hex(bytes)} result=00`);
+    lane("up", `앱 → 기기  write ${name} (응답 있는 쓰기)`, hex(bytes));
+    note(name === "time"
+      ? "쌓인 것을 다 받았으니 시각부터 씁니다. 응답(didWriteValueFor)이 와야 다음 쓰기를 겁니다."
+      : `약 일정 ${ph.match(/\d/)[0]}번을 씁니다. 1번은 \"비타민\" 9바이트(한글 3글자 × 3)가 실립니다. 한 번에 하나씩.`);
+    yield;
+  }
+}
+
+// 연결 중에 약을 체크하면 바로 notify된다
+function* liveEvent(e) {
+  const o = opts(), a = S.app;
+  a.phase = "collecting";
+  a.buffer = [e];
+  devLog(`TX events id=${e.id} len=13 hex=${hex(eventBytes(e))}`);
+  iosLog(`RX events id=${e.id} len=13 hex=${hex(eventBytes(e))}`);
+  lane("down", `기기 → 앱  events notify id=${e.id}`, hex(eventBytes(e)));
+  note("연결 중에 생긴 이벤트라 기기가 바로 보냈습니다. 같은 길을 탑니다.");
+  yield;
+  yield* storeAndAck(o, false);
+  a.phase = "live";
+  lane("in", "연결 유지", "");
+  note("다시 연결 유지 상태입니다.");
+  yield;
+}
+
+function step() {
+  if (!gen) return;
+  const r = gen.next();
+  if (r.done) gen = null;
+  render();
+}
+
+function drop() {
+  const a = S.app, d = S.dev;
+  if (!d.connected) return;
+  const lost = a.buffer.filter((e) => !d.queue.includes(e) && !a.records.some((r) => r.id === e.id && r.gen === d.generation));
+  lost.forEach((e) => a.lost.push(e.id));
+  devLog("CONN down reason=0x08");
+  iosLog("DISCONNECT", lost.length ? "err" : "");
+  d.connected = false; d.statusRead = false;
+  a.buffer = []; a.phase = "idle"; gen = null;
+  lane("warn", "끊김", "메모리에 모아 둔 이벤트는 사라진다. 기기 큐는 ack 받은 것만 지웠다");
+  if (lost.length) {
+    note(`<span class=bad>기록 ${lost.map((e) => e.id).join(", ")}번이 사라졌습니다.</span> 기기는 ack를 받고 지웠는데, 앱은 저장하기 전에 끊겼습니다. "저장한 뒤에 ack"를 켜고 다시 해 보세요.`);
+  } else if (d.queue.length) {
+    note(`끊겼지만 기기 큐에 <b>${d.queue.map((e) => e.id).join(", ")}</b>가 남아 있습니다. 다시 연결하면 또 옵니다. 앱이 이미 저장한 것이면 장부가 걸러 냅니다.`);
+  } else {
+    note("끊겼습니다. 잃은 것은 없습니다. 실제 앱은 여기서 바로 connect를 다시 걸어 둡니다.");
+  }
+  render();
+}
+
+function render() {
+  const a = S.app, d = S.dev;
+  $("phase").textContent = a.phase;
+  $("devState").textContent = d.connected ? "연결됨 (광고 멈춤)" : "광고 중";
+  $("appKv").innerHTML =
+    `장부 세대 <b>${a.ledgerGen === null ? "-" : a.ledgerGen.toString(16).toUpperCase()}</b>, lastApplied <b>${a.last}</b><br>` +
+    `메모리에 모은 것 <b>${a.buffer.map((e) => e.id).join(", ") || "-"}</b>`;
+  $("devKv").innerHTML =
+    `세대 <b>${d.generation.toString(16).toUpperCase()}</b>, 다음 id <b>${d.nextId}</b><br>` +
+    `본딩 <b>${d.bonded ? "있음 (구독 기억)" : "없음"}</b>`;
+  const rec = $("records");
+  rec.innerHTML = "";
+  const counts = {};
+  a.records.forEach((r) => { const k = r.gen + ":" + r.id; counts[k] = (counts[k] || 0) + 1; });
+  if (!a.records.length && !a.lost.length) rec.innerHTML = '<span class="empty">없음</span>';
+  a.records.forEach((r, i) => {
+    const c = document.createElement("span");
+    const k = r.gen + ":" + r.id;
+    c.className = "chip" + (i >= a.records.length - 4 && r.isNew ? " new" : "");
+    c.textContent = `id ${r.id} · 약${r.slot}` + (counts[k] > 1 ? " (중복!)" : "");
+    if (counts[k] > 1) c.style.color = "var(--red)";
+    rec.appendChild(c);
+  });
+  a.lost.forEach((id) => { const c = document.createElement("span"); c.className = "chip lost"; c.textContent = `id ${id}`; rec.appendChild(c); });
+  const q = $("queue");
+  q.innerHTML = d.queue.length ? "" : '<span class="empty">비었음</span>';
+  d.queue.forEach((e) => {
+    const c = document.createElement("span");
+    c.className = "chip" + (a.buffer.includes(e) ? " sent" : "");
+    c.textContent = `id ${e.id} · 약${e.slot}`;
+    q.appendChild(c);
+  });
+  $("btnConnect").disabled = d.connected;
+  $("btnStep").disabled = !gen;
+  $("btnRun").disabled = !gen;
+  $("btnDrop").disabled = !d.connected;
+  $("btnWipe").disabled = d.connected;
+  $("btnDose").disabled = d.connected && !(a.phase === "live" && !gen);
+  ["optOrder", "optStore", "optDedupe"].forEach((id) => ($(id).disabled = d.connected));
+}
+
+$("btnConnect").onclick = () => { if (S.dev.connected) return; gen = session(); step(); };
+$("btnStep").onclick = step;
+$("btnRun").onclick = () => { let n = 0; while (gen && n++ < 200) { const r = gen.next(); if (r.done) gen = null; } render(); };
+$("btnDrop").onclick = drop;
+$("btnDose").onclick = () => {
+  const e = addDose();
+  if (S.dev.connected && S.app.phase === "live" && !gen) { gen = liveEvent(e); step(); return; }
+  note(`앱과 떨어진 채 약을 체크했습니다. id=${e.id}가 기기 큐에 쌓였습니다.`);
+  render();
+};
+$("btnWipe").onclick = () => {
+  S.dev.queue = []; S.dev.nextId = 1;
+  S.dev.generation = (Math.random() * 0xffffffff) >>> 0;
+  devLog(`STORE format generation=${S.dev.generation.toString(16).toUpperCase()}`);
+  note("기기 저장소를 새로 만들었습니다. id가 <b>1부터</b> 다시 시작하고 세대 값이 바뀝니다. 약을 체크하고 연결해 보세요. 장부가 세대를 보고 id를 0으로 돌립니다.");
+  render();
+};
+$("btnReset").onclick = fresh;
+fresh();
+</script>
+</body>
+</html>
