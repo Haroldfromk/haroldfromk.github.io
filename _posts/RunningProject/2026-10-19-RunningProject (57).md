@@ -216,6 +216,7 @@ RunWay는 비공개 저장소다. GitHub Actions 무료 한도가 있는데 **ma
 
 그래서 도는 조건을 좁혔다.
 
+{% raw %}
 ```yaml
 on:
   push:
@@ -228,6 +229,7 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 ```
+{% endraw %}
 
 작업 브랜치와 `main`으로 가는 PR에서만 돈다. `main`에 직접 푸시할 일은 거의 없고, 있어도 그건 이미 PR에서 돌아본 코드다.
 

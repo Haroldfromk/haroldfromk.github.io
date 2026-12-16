@@ -301,6 +301,7 @@ username은 `postgres`인데, password는 처음엔 어디 있는지 헷갈렸�
 
 `JWT_SECRET`은 사실 Postgres 서비스에는 필요 없는 값이지만(애플리케이션 쪽에서만 쓰는 값이니까), 굳이 문제될 건 없어서 그냥 같이 넣어뒀다.
 
+{% raw %}
 ```swift
 DATABASE_HOST="${{RAILWAY_PRIVATE_DOMAIN}}"
 DATABASE_PORT="5432"
@@ -310,6 +311,7 @@ DATABASE_NAME="railway"
 JWT_SECRET="a-much-longer-random-secret-key-for-testing-purposes-1234567890"
 PGDATA="/var/lib/postgresql/data/pgdata"
 ```
+{% endraw %}
 
 변수를 저장하면 Railway가 자동으로 재배포를 시작한다. 
 
@@ -321,6 +323,7 @@ deployment 자체는 성공으로 뜨더라도 post-deploy 단계가 별도로 �
 
 같은 방식으로 애플리케이션 서비스의 Variables에도 Raw Editor로 필요한 값들(database 관련 값들과 `JWT_SECRET`)을 채운다. 이 값들이 들어가야 애플리케이션과 database 사이에 연결이 생긴다.
 
+{% raw %}
 ```swift
 DATABASE_HOST="${{Postgres.RAILWAY_PRIVATE_DOMAIN}}"
 DATABASE_PORT="5432"
@@ -329,6 +332,7 @@ DATABASE_PASSWORD="CLuImkozBhaoQwNUfVfbemQJUcYHocjK"
 DATABASE_NAME="railway"
 JWT_SECRET="a-much-longer-random-secret-key-for-testing-purposes-1234567890"
 ```
+{% endraw %}
 
 ![](https://pub-1fd8ca6711bd4f3f8b74d88a697b50f9.r2.dev/2026-09-09-hummingbird-6/CleanShot_09-12.1443.png)
 
@@ -403,6 +407,7 @@ Railway에서 New Project → New Service → Docker Image를 선택하고, push
 
 가장 중요한 단계다. Railway 환경에서는 `localhost`를 database host로 쓸 수 없다. 애플리케이션 서비스의 Variables에 아래 값들을 추가한다.
 
+{% raw %}
 ```
 DATABASE_HOST=${{Postgres.RAILWAY_PRIVATE_DOMAIN}}
 DATABASE_PORT=5432
@@ -411,8 +416,9 @@ DATABASE_PASSWORD=YOUR_REAL_POSTGRES_PASSWORD
 DATABASE_NAME=railway
 JWT_SECRET=super-long-random-secret
 ```
+{% endraw %}
 
-`${{Postgres.RAILWAY_PRIVATE_DOMAIN}}`처럼 다른 서비스의 값을 실시간으로 참조하는 문법을 쓰면, Postgres 서비스가 나중에 재배포되어도 이 값이 자동으로 따라간다. 앞서 Postgres 값을 그대로 복붙했다가 애플리케이션이 자기 자신에게 연결을 시도해서 crash가 났던 문제가 바로 이 참조 문법을 안 쓰고 값을 직접 복사해서 생긴 일이었다.
+{% raw %}`${{Postgres.RAILWAY_PRIVATE_DOMAIN}}`{% endraw %}처럼 다른 서비스의 값을 실시간으로 참조하는 문법을 쓰면, Postgres 서비스가 나중에 재배포되어도 이 값이 자동으로 따라간다. 앞서 Postgres 값을 그대로 복붙했다가 애플리케이션이 자기 자신에게 연결을 시도해서 crash가 났던 문제가 바로 이 참조 문법을 안 쓰고 값을 직접 복사해서 생긴 일이었다.
 
 실제 password는 Postgres 서비스의 Variables에서 `POSTGRES_PASSWORD` 값을 그대로 복사해서 `DATABASE_PASSWORD`에 붙여넣으면 된다.
 

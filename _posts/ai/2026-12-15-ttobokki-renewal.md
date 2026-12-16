@@ -59,7 +59,7 @@ original을 Claude가 SwiftUI로 옮긴 결과가 claude 폴더이고, solo는 �
 
 원본은 UIKit으로 만들었다. UIKit은 화면을 바꾸는 순서를 하나하나 적는다. 버튼을 누르면 이 글자를 지우고, 이 칸을 숨기고, 저 칸을 보이게 하라는 식이다. SwiftUI는 어떤 상태면 어떤 모습인지를 적는다. 상태가 바뀌면 화면은 알아서 그 모습으로 바뀐다. 그래서 옛 코드를 SwiftUI로 옮기는 일은 글자만 바꾸는 번역이 아니라 생각하는 방식을 바꾸는 일이다.
 
-![버튼을 누른 뒤 UIKit은 순서대로, SwiftUI는 상태로 화면을 바꾸는 비교 그림](https://pub-1fd8ca6711bd4f3f8b74d88a697b50f9.r2.dev/2026-12-15-ttobokki-renewal/ttobokki-07-uikit-swiftui.webp)
+![버튼을 누른 뒤 UIKit은 순서대로, SwiftUI는 상태로 화면을 바꾸는 비교 그림](https://pub-1fd8ca6711bd4f3f8b74d88a697b50f9.r2.dev/2026-12-15-ttobokki-renewal/ttobokki-07-uikit-swiftui.webp){: .animated}
 
 왼쪽 UIKit은 적어 둔 순서 셋을 하나씩 시켜서 화면을 바꾼다. 오른쪽 SwiftUI는 "기록 없음"을 "기록 있음"으로 바꾸기만 하면 화면이 그 상태의 모습이 된다. 실제로는 둘 다 한순간에 바뀌는데, 차이가 보이게 느리게 그렸다.
 

@@ -515,6 +515,24 @@ main {
   display: inline-flex;
 }
 
+/* 직접 만든 움직이는 그림 표시: 글에서 이미지 뒤에 {: .animated} 를 붙이면 그림 위에 "▶ gif" 가 나온다 */
+.img-link.animated {
+  flex-direction: column;
+  align-items: center;
+
+  &::after {
+    content: '\25B6\FE0E\00A0 gif';
+    order: -1;
+    margin-bottom: 0.4rem;
+    padding: 0.1rem 0.6rem;
+    border: 1px solid var(--text-muted-color);
+    border-radius: 1rem;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--text-muted-color);
+  }
+}
+
 .shimmer {
   overflow: hidden;
   position: relative;

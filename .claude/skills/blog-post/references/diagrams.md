@@ -70,7 +70,8 @@ from svg_icons import *   # t, r, l, path, group, write_svg, laptop, window, ser
 - 프레임은 1~1.5초, 마지막 프레임은 두 배로 길게 둔다. 사라진 것은 점선과 opacity 0.5 로 남겨 무엇이 갔는지 보이게 한다
 - 프레임 라벨에도 위 세 가지 라벨 규칙을 지키고, 프레임마다 지금 무슨 일인지 한 줄을 단다
 - 확인은 PNG 를 다크 배경에 한 장으로 이어 붙여(contact sheet) 본다. 마지막에 WebP 를 열어 프레임 수와 투명도(RGBA)를 확인한다
-- 실제 실행을 줄이거나 합쳐 그렸으면(두 번 돌린 것을 한 번으로) 본문에 그렇다고 적는다
+- 실제 실행을 줄이거나 합쳐 그렸으면(두 번 돌린 것을 한 번으로) 본문에 그렇다고 적는다. 한순간에 끝나는 일을 느리게 그렸을 때도 적는다. 안 적으면 한쪽이 더 빠른 것처럼 읽힌다
+- 두 방식을 견줄 때는 좌우에 같은 화면을 두고 같은 동작에서 함께 시작해 같은 결과로 끝낸다. 예시: `~/Documents/Workspace/blog-notes/Ttobokki/diagrams/gen-ttobokki-07.py`
 - WebP 도 PNG 와 같이 `assets/images/upload/` 에 넣는다. 프레임 SVG 는 `diagrams/frames/` 에 남긴다
 
 ## 확인

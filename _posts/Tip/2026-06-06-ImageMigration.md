@@ -141,6 +141,7 @@ Edit을 눌러서 포맷을 수정하면
 
 이미지 업로드 방식도 R2로 바뀌었으니 Espanso도 맞춰서 수정했다. 기존 `;img`는 GitHub issue 첨부 `<img>` 태그용이었는데, 이제 로컬 upload 경로로 바꿨다.
 
+{% raw %}
 ````yaml
 - trigger: ";img"
     vars:
@@ -148,6 +149,7 @@ Edit을 눌러서 포맷을 수정하면
         type: clipboard
     replace: "![](/assets/images/upload/{{filename}})"
 ````
+{% endraw %}
 
 파일명만 복사하고 `;img` 치면 전체 경로가 완성된다.
 
